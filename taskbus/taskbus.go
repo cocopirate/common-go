@@ -78,6 +78,12 @@ const (
 	// order 表, 是小时级长跑, 而消费循环是同步的 —— 与 LeadLongQueue 的拆分理由
 	// 相同。同时它也把"旧 MySQL 慢/不可用"的失败与重试计数与其他服务隔开。
 	OrderQueue = "opengo.order.tasks"
+	// OrderAIQueue 承载订单取消原因 AI 分析的**派发命令**（order.cancel_reason.analyze）。
+	//
+	// 与 OrderQueue 分开：后者有小时级旧库扫描，而 taskbus 消费端 prefetch=1、同步处理，
+	// 每日派发命令若排在长扫描之后，会因 Message.Deadline 过期被消费端直接丢弃，只留下
+	// 一条 timeout 的 run。派发本身只做扫描 + 入队，秒级到分钟级，单独一条队列即可。
+	OrderAIQueue = "opengo.order.ai.tasks"
 	// VoiceQueue 承载 voice-service 的旧库通话记录同步 (voice.call_record.sync)。
 	//
 	// 首次回填要按主键扫旧库 1200 万行 vircall_record (每轮有预算、断点续传),
