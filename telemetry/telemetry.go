@@ -58,7 +58,7 @@ func Setup(serviceName, endpoint string, log *zap.Logger) (func(), *sdktrace.Tra
 
 	if endpoint == "" {
 		log.Debug("OTEL_EXPORTER_OTLP_ENDPOINT not set — tracing disabled")
-		return func() {}, sdktrace.NewTracerProvider()
+		return func() {}, disabledTracerProvider()
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -73,7 +73,7 @@ func Setup(serviceName, endpoint string, log *zap.Logger) (func(), *sdktrace.Tra
 			zap.String("endpoint", endpoint),
 			zap.Error(err),
 		)
-		return func() {}, sdktrace.NewTracerProvider()
+		return func() {}, disabledTracerProvider()
 	}
 
 	res, err := resource.New(ctx,
@@ -91,14 +91,24 @@ func Setup(serviceName, endpoint string, log *zap.Logger) (func(), *sdktrace.Tra
 			zap.Error(err),
 		)
 		_ = exp.Shutdown(ctx)
-		return func() {}, sdktrace.NewTracerProvider()
+		return func() {}, disabledTracerProvider()
 	}
 
-	tp := sdktrace.NewTracerProvider(
+	// 正常请求按 OTEL_TRACE_SAMPLE_RATIO 导出，错误 span 恒导出。采样必须在
+	// 导出前做（而不是 head sampler）：只有记录到请求结束才知道它是否失败。
+	// 详见 sampling.go。
+	ratio := parseSampleRatio(log)
+	batcher := sdktrace.NewBatchSpanProcessor(
 		// 出口兜底：清洗非法 UTF-8 —— proto3 的 string 字段会让**整批**导出失败
 		// （"traces export: string field contains invalid UTF-8"），见 sanitize.go。
-		sdktrace.WithBatcher(sanitizingExporter{inner: exp}),
+		sanitizingExporter{inner: exp},
+	)
+
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSpanProcessor(newSamplingSpanProcessor(batcher, ratio)),
 		sdktrace.WithResource(res),
+		// head 阶段必须全量记录：错误判定发生在 span 结束后，提前 Drop 会让
+		// 错误 span 根本没有状态可判。
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
 	)
 
@@ -112,6 +122,7 @@ func Setup(serviceName, endpoint string, log *zap.Logger) (func(), *sdktrace.Tra
 	log.Info("OpenTelemetry tracing enabled",
 		zap.String("service", serviceName),
 		zap.String("endpoint", endpoint),
+		zap.Float64("normal_trace_sample_ratio", ratio),
 	)
 
 	shutdown := func() {

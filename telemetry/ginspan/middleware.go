@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
 	"regexp"
 	"strings"
 
@@ -107,14 +108,22 @@ func Middleware(opts ...Option) gin.HandlerFunc {
 		c.Next()
 
 		// Record captured response body on the span
+		status := c.Writer.Status()
+		var respStr string
 		if len(rw.body) > 0 {
-			respStr := telemetry.SanitizeUTF8(string(rw.body))
+			respStr = telemetry.SanitizeUTF8(string(rw.body))
 			span.SetAttributes(attribute.String("http.response.body", respStr))
+		}
 
-			// If the handler wrote an error status, mark the span
-			if c.Writer.Status() >= 400 {
-				span.SetStatus(codes.Error, respStr)
+		// Mark the span as failed even when the body is empty — the export-time
+		// sampler treats every error span as "always export" (OTEL_TRACE_SAMPLE_RATIO
+		// only applies to normal requests), so a missing status would silently let
+		// 4xx/5xx responses be sampled away.
+		if status >= 400 {
+			if respStr == "" {
+				respStr = http.StatusText(status)
 			}
+			span.SetStatus(codes.Error, respStr)
 		}
 	}
 }
