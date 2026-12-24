@@ -34,6 +34,8 @@ func defaultConfig() *config {
 		"template_params",
 		// 与 httpx 名单同步：通用 SSO 的一次性 ticket。
 		"ticket",
+		// 与 httpx 同步：super_admin TOTP 第二因子的一次性挑战令牌。
+		"mfa_token", "setup_token",
 		"object_key", "transaction_no", "payer_name", "payee_name", "ocr_raw_result",
 		"member_acct_no", "member_global_id", "company_global_id", "repr_global_id",
 		"member_name", "repr_name",

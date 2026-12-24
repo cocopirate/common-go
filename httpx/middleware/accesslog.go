@@ -51,6 +51,9 @@ var accessLogSensitiveFields = []string{
 	// 通用 SSO（auth-service /api/v1/auth/sso/tickets）：一次性 ticket 就是登录凭据，
 	// 换取目标站 session 前有效。与 telemetry/ginspan 的名单逐字一致。
 	"ticket",
+	// super_admin TOTP 第二因子（auth-service /api/v1/auth/login/totp 与
+	// /api/v1/auth/totp/setup/*）：一次性挑战令牌。与 telemetry/ginspan 逐字一致。
+	"mfa_token", "setup_token",
 	"object_key", "transaction_no", "payer_name", "payee_name", "ocr_raw_result",
 	"member_acct_no", "member_global_id", "company_global_id", "repr_global_id",
 	"member_name", "repr_name",
