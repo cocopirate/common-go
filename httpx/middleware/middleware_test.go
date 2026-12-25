@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/cocopirate/common-go/authx"
@@ -45,5 +46,30 @@ func TestGatewayIdentitySetsContext(t *testing.T) {
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("status=%d", w.Code)
+	}
+}
+
+func TestCORSPreflightAllowsIdempotencyKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(CORS())
+	r.POST("/api/v1/orders/quick", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/orders/quick", nil)
+	req.Header.Set("Origin", "https://www.shanxiuxia.com")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	req.Header.Set("Access-Control-Request-Headers", "content-type,idempotency-key")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("preflight status=%d", w.Code)
+	}
+	if w.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("Allow-Origin=%q", w.Header().Get("Access-Control-Allow-Origin"))
+	}
+	allowHeaders := w.Header().Get("Access-Control-Allow-Headers")
+	if !strings.Contains(strings.ToLower(allowHeaders), "idempotency-key") {
+		t.Fatalf("Allow-Headers=%q 未包含 idempotency-key", allowHeaders)
 	}
 }
