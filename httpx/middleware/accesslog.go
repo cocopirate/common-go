@@ -66,6 +66,11 @@ var accessLogSensitiveFields = []string{
 	// 与 telemetry/ginspan 的默认名单逐字一致。
 	"caller", "called", "callee", "caller_show", "called_show",
 	"callerNum", "calleeNum", "bindNum", "fwdDisplayNum", "sentence_text",
+	// 原始 IP：dashboard /internal/accounts/{uid}/last-login 写回 body 是 {"ip":"..."}，
+	// metadata-service 的 /internal/metadata/geoip/* 查询 body 是 {"ip":"..."}（后者
+	// 已整体跳过正文采集，这里再按 key 兜底）。按 JSON key 精确匹配（带引号），
+	// 不会命中 source_ip / client_ip 等别的字段名。与 telemetry/ginspan 逐字一致。
+	"ip",
 }
 
 // AccessLog 统一访问日志中间件：记录请求基本信息，并按策略记录请求/响应 body。

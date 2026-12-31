@@ -46,6 +46,9 @@ func defaultConfig() *config {
 		// 与 httpx/accesslog 的名单逐字一致。
 		"caller", "called", "callee", "caller_show", "called_show",
 		"callerNum", "calleeNum", "bindNum", "fwdDisplayNum", "sentence_text",
+		// 与 httpx 名单同步：原始 IP。dashboard last-login 回调与 metadata geoip
+		// 查询的 body 键名都是 "ip"；按带引号的 JSON key 精确匹配，不命中 source_ip。
+		"ip",
 	} {
 		c.sensitiveFields[f] = struct{}{}
 	}

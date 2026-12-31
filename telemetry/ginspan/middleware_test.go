@@ -263,3 +263,13 @@ func assertAttrsValidUTF8(t *testing.T, attrs []attribute.KeyValue) {
 		}
 	}
 }
+
+func TestDefaultSensitiveFieldsMaskIPBody(t *testing.T) {
+	re := sensitiveRegex(defaultConfig().sensitiveFields)
+	body := `{"ip":"203.0.113.1","items":[{"ip":"203.0.113.2"}],"source_ip":"203.0.113.3"}`
+	got := re.ReplaceAllString(body, `"$1":"***"`)
+	want := `{"ip":"***","items":[{"ip":"***"}],"source_ip":"203.0.113.3"}`
+	if got != want {
+		t.Fatalf("masked body = %s, want %s", got, want)
+	}
+}

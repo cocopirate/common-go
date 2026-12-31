@@ -296,3 +296,43 @@ func TestAccessLogResponseExactlyAtCapIsNotTruncated(t *testing.T) {
 		t.Errorf("正好等于上限不应标记 _truncated")
 	}
 }
+
+// The raw login IP is a JSON body key on dashboard's last-login callback and the
+// metadata GeoIP query contract. "ip" must be masked exactly as a key, without
+// touching unrelated keys that merely end in _ip (e.g. source_ip).
+func TestAccessLogMasksIPField(t *testing.T) {
+	os.Setenv("HTTP_LOG_BODY_SAMPLE_RATE", "1")
+	defer os.Unsetenv("HTTP_LOG_BODY_SAMPLE_RATE")
+	log, cap := newTestLogger()
+	doRequest(t, log, `{"ip":"203.0.113.1","nested":{"ip":"203.0.113.2","IP":"203.0.113.3"},"source_ip":"203.0.113.4"}`, nil)
+	m := lastLogEntry(t, cap)
+	body, _ := m["req_body"].(string)
+	for _, leaked := range []string{"203.0.113.1", "203.0.113.2", "203.0.113.3"} {
+		if strings.Contains(body, leaked) {
+			t.Errorf("ip value %s must be masked, got %q", leaked, body)
+		}
+	}
+	if !strings.Contains(body, `"source_ip":"203.0.113.4"`) {
+		t.Errorf("source_ip must not be matched by the ip key rule, got %q", body)
+	}
+	if !strings.Contains(body, `"ip":"***"`) {
+		t.Errorf("ip should be replaced with ***, got %q", body)
+	}
+}
+
+func TestAccessLogMasksIPBeforeTruncation(t *testing.T) {
+	os.Setenv("HTTP_LOG_BODY_SAMPLE_RATE", "1")
+	defer os.Unsetenv("HTTP_LOG_BODY_SAMPLE_RATE")
+	os.Setenv("HTTP_LOG_BODY_MAX_BYTES", "80")
+	defer os.Unsetenv("HTTP_LOG_BODY_MAX_BYTES")
+	log, cap := newTestLogger()
+	doRequest(t, log, `{"ip":"203.0.113.9","pad":"`+strings.Repeat("x", 200)+`"}`, nil)
+	m := lastLogEntry(t, cap)
+	body, _ := m["req_body"].(string)
+	if strings.Contains(body, "203.0.113.9") {
+		t.Errorf("ip leaked into truncated body: %q", body)
+	}
+	if m["_truncated"] != true {
+		t.Errorf("expected _truncated=true, got %v", m["_truncated"])
+	}
+}
